@@ -1,0 +1,53 @@
+[project]
+name = "simple-inference"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.14.0",
+    "fastapi[standard]>=0.136.3",
+    "torch>=2.12.0",
+    "transformers>=5.11.0",
+    "uvicorn>=0.49.0",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade — use modern Python syntax
+    "B",    # flake8-bugbear — likely bugs and design issues
+    "C4",   # flake8-comprehensions — simplify comprehensions
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific rules
+    "PERF", # perflint — performance antipatterns
+]
+ignore = [
+    "E501",   # line too long — handled by formatter
+    "SIM108", # ternary operator — often less readable
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"] # allow assert in tests (if you add S later)
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pyrefly]
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "ruff>=0.15.17",
+]
