@@ -48,6 +48,8 @@ project-includes = [
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.11.0",
+    "pandas>=3.0.3",
     "pytest>=9.0.3",
     "ruff>=0.15.17",
 ]
