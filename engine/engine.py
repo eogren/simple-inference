@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 import traceback
 import uuid
@@ -37,6 +38,8 @@ turn_end = torch.tensor(tokenizer("<|im_end|>\n")["input_ids"], dtype=torch.long
 assistant_begin = torch.tensor(
     tokenizer("<|im_start|>assistant\n")["input_ids"], dtype=torch.long
 )
+
+logger = logging.getLogger(__name__)
 
 
 def get_context_length(model, tokenizer=None) -> int:
@@ -215,7 +218,7 @@ class Engine:
         self.start()
         tensor, n_tokens = await tokenize_async(prompt)
         tokens = TokenBuffer(tensor=tensor, n_tokens=n_tokens)
-        print(f"Enqueuing tokens {tokens}")
+        logger.debug(f"Enqueuing tokens {tokens}")
         handle = RequestHandle(
             id=str(uuid.uuid4()),
             tokens=tokens,
@@ -266,7 +269,7 @@ class Engine:
                     new_token = await asyncio.to_thread(
                         generate_one_token, input_tokens, req.params
                     )
-                    print(f"Got new token {new_token}")
+                    logger.debug(f"After forward pass, got new token {new_token}")
                     if new_token in eos_ids:
                         await req.finish()
                         pending_deletion.add(req.id)
@@ -298,7 +301,7 @@ class Engine:
                 self._active_requests.pop(to_delete, None)
 
             end_time = time.perf_counter()
-            print(
+            logger.info(
                 f"Step {step} new_requests={new_requests} elapsed={(end_time - start_time):.3f} seconds"
             )  # finally:
             # self._queue.task_done()

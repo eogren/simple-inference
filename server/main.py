@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import FastAPI, Request
@@ -6,6 +7,10 @@ from pydantic import BaseModel, Field
 
 from engine.engine import Engine, RequestHandle
 from sampler import SamplingParams
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 
 app = FastAPI()
 engine = Engine()
