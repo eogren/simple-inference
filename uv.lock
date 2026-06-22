@@ -1740,7 +1740,7 @@ wheels = [
 [[package]]
 name = "simple-inference"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "accelerate" },
     { name = "fastapi", extra = ["standard"] },
