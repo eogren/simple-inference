@@ -55,13 +55,13 @@ class LoadTester:
         # Vary the seed deterministically if requested, for reproducible runs.
         self.rng = random.Random(args.seed)
 
-    def _request_params(self) -> dict[str, str]:
-        params = {"prompt": self.args.prompt}
+    def _request_body(self) -> dict[str, object]:
+        body: dict[str, object] = {"prompt": self.args.prompt}
         if self.args.max_tokens is not None:
             # NOTE: server-side support for this param is assumed but not yet
             # implemented — it will be added separately.
-            params["max_tokens"] = str(self.args.max_tokens)
-        return params
+            body["max_tokens"] = self.args.max_tokens
+        return body
 
     async def _one_request(self, client: httpx.AsyncClient) -> None:
         self.inflight += 1
@@ -73,7 +73,7 @@ class LoadTester:
         )
         try:
             async with client.stream(
-                "GET", self.args.url, params=self._request_params()
+                "POST", self.args.url, json=self._request_body()
             ) as response:
                 response.raise_for_status()
                 event_type = "message"

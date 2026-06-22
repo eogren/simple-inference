@@ -10,7 +10,7 @@ BASE_URL = "http://localhost:8000"
 
 def stream_prompt(prompt: str) -> None:
     with httpx.Client(timeout=None) as client:
-        with client.stream("GET", BASE_URL, params={"prompt": prompt}) as response:
+        with client.stream("POST", BASE_URL, json={"prompt": prompt}) as response:
             response.raise_for_status()
             event_type = "message"
             for line in response.iter_lines():

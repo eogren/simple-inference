@@ -10,6 +10,8 @@ from typing import Literal
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from sampler import SamplingParams, sample
+
 model_name = "Qwen/Qwen2.5-0.5B-Instruct"
 
 model = AutoModelForCausalLM.from_pretrained(
@@ -112,6 +114,23 @@ async def tokenize_async(prompt: str) -> tuple[torch.Tensor, int]:
         return await asyncio.to_thread(tokenize_impl, prompt, 512)
 
 
+def generate_one_token(input_tokens: torch.Tensor, params: SamplingParams) -> int:
+    """Run a single forward pass and sample one token id.
+
+    ``input_tokens`` is shaped ``[1, seq_len]``. We take the logits at the last
+    position and hand them to our sampler — this is where custom sampling (and
+    eventually the CUDA kernel pipeline) replaces ``model.generate``'s built-in
+    decoding. Blocking; call via ``asyncio.to_thread``.
+    """
+    with torch.no_grad():
+        outputs = model(
+            input_ids=input_tokens,
+            attention_mask=torch.ones(input_tokens.shape, device=model.device),
+        )
+    next_token_logits = outputs.logits[0, -1, :]  # [vocab]
+    return sample(next_token_logits, params)
+
+
 @dataclass(frozen=True)
 class StreamEvent:
     type: Literal["token", "done", "error"]
@@ -131,6 +150,7 @@ class RequestHandle:
     _done: asyncio.Event = field(default_factory=asyncio.Event)
     _cancelled: asyncio.Event = field(default_factory=asyncio.Event)
     tokens: TokenBuffer | None = None
+    params: SamplingParams = field(default_factory=SamplingParams)
 
     async def push(self, token: str) -> None:
         await self._queue.put(StreamEvent(type="token", data=token))
@@ -187,13 +207,20 @@ class Engine:
             self._worker_task = asyncio.create_task(self._worker_loop())
 
     async def enqueue(
-        self, prompt: str, is_disconnected: IsDisconnectedFn
+        self,
+        prompt: str,
+        is_disconnected: IsDisconnectedFn,
+        params: SamplingParams | None = None,
     ) -> RequestHandle:
         self.start()
         tensor, n_tokens = await tokenize_async(prompt)
         tokens = TokenBuffer(tensor=tensor, n_tokens=n_tokens)
         print(f"Enqueuing tokens {tokens}")
-        handle = RequestHandle(id=str(uuid.uuid4()), tokens=tokens)
+        handle = RequestHandle(
+            id=str(uuid.uuid4()),
+            tokens=tokens,
+            params=params or SamplingParams(),
+        )
         self._new_request_queue.put_nowait((handle, is_disconnected))
         return handle
 
@@ -233,19 +260,12 @@ class Engine:
                     assert req.tokens is not None
                     buf = req.tokens
                     input_tokens = buf.tensor[: buf.n_tokens].unsqueeze(0)
-                    # model.generate is blocking; run it off the event loop.
-                    output_ids = await asyncio.to_thread(
-                        model.generate,
-                        input_tokens,
-                        attention_mask=torch.ones(
-                            input_tokens.shape, device=model.device
-                        ),
-                        max_new_tokens=1,
-                        do_sample=True,
+                    # Forward pass + sampling is blocking; run it off the event
+                    # loop. Sampling now goes through our own sampler rather
+                    # than model.generate's built-in decoding.
+                    new_token = await asyncio.to_thread(
+                        generate_one_token, input_tokens, req.params
                     )
-                    new_tokens = output_ids[0][input_tokens.shape[-1] :].tolist()
-                    assert len(new_tokens) == 1
-                    new_token = new_tokens[0]
                     print(f"Got new token {new_token}")
                     if new_token in eos_ids:
                         await req.finish()
